@@ -15,6 +15,7 @@ import argparse
 import os
 import subprocess
 import sys
+import threading
 import time
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -29,7 +30,7 @@ PINCH_MIN_CHANGE = 0.03      # ignore changes smaller than 3%
 
 ACTION_COOLDOWNS = {"open_url": 5.0}  # extra pause: don't open a new tab on every gesture
 SETTINGS_CHECK_EVERY_S = 1.0          # how often to look for a changed settings.json
-CAMERA_SIZE = (1280, 720)             # asked from the camera; it may give less
+WINDOW_HEIGHT = 680                   # initial window height; width follows the camera
 
 
 def parse_args():
@@ -155,21 +156,24 @@ class PinchVolume:
 
 
 def open_camera(index):
-    """Open the camera in HD. DirectShow + MJPG is fast on Windows; fall back to default."""
-    cap = None
+    """DirectShow opens much faster on Windows; fall back to the default backend.
+
+    The camera keeps its own default mode: forcing HD/MJPG made some webcams
+    hang when the window was closed.
+    """
     if sys.platform == "win32":
         cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
         if cap.isOpened():
-            cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-        else:
-            cap.release()
-            cap = None
-    if cap is None:
-        cap = cv2.VideoCapture(index)
-    if cap.isOpened():
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_SIZE[0])
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_SIZE[1])
-    return cap
+            return cap
+        cap.release()
+    return cv2.VideoCapture(index)
+
+
+def release_camera(cap, timeout=2.0):
+    """Release the camera without ever hanging the exit (some drivers block)."""
+    worker = threading.Thread(target=cap.release, daemon=True)
+    worker.start()
+    worker.join(timeout)
 
 
 def check_install():
@@ -201,7 +205,7 @@ def main():
         sys.exit(1)
 
     cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
-    cv2.resizeWindow(WINDOW, 1120, 630)
+    window_sized = False
     overlay = ui.Overlay()
     stabilizer = gestures.GestureStabilizer(hold_frames=conf.data["hold_frames"],
                                             cooldown_s=conf.data["cooldown_s"])
@@ -231,7 +235,7 @@ def main():
                 if conf.camera != camera_index:
                     new_cap = open_camera(conf.camera)
                     if new_cap.isOpened():
-                        cap.release()
+                        release_camera(cap)
                         cap, camera_index = new_cap, conf.camera
                     else:
                         new_cap.release()
@@ -243,6 +247,10 @@ def main():
                 break
             if conf.mirror:
                 frame = cv2.flip(frame, 1)
+            if not window_sized:  # window shape follows the camera (4:3 or 16:9)
+                fh, fw = frame.shape[:2]
+                cv2.resizeWindow(WINDOW, int(WINDOW_HEIGHT * fw / fh), WINDOW_HEIGHT)
+                window_sized = True
 
             lm = tracker.process(frame, int(now * 1000))
             gesture = gestures.classify(lm, aspect=tracker.aspect) if lm is not None else None
@@ -299,9 +307,9 @@ def main():
             if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
                 break  # window closed with the X button
     finally:
-        cap.release()
+        cv2.destroyAllWindows()  # the window disappears at once
+        release_camera(cap)
         tracker.close()
-        cv2.destroyAllWindows()
 
 
 if __name__ == "__main__":
