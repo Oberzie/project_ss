@@ -338,6 +338,7 @@ class Hotkeys:
     def __init__(self):
         self.hwnd = None
         self._down = {name: False for name in self.VK}
+        self._last = {}  # key name -> time it was last reported
         self._user32 = None
         if sys.platform == "win32":
             try:
@@ -349,19 +350,32 @@ class Hotkeys:
             except Exception:
                 self._user32 = None
 
-    def poll(self, waitkey_code):
-        """Names of keys pressed since the last call ({"h", "space", ...})."""
-        if self._user32 is None or not self.hwnd:
-            return {self.CHARS[waitkey_code & 0xFF]} if (waitkey_code & 0xFF) in self.CHARS else set()
-        pressed = set()
-        in_front = self._user32.GetForegroundWindow() == self.hwnd
-        for name, vk in self.VK.items():
-            state = self._user32.GetAsyncKeyState(vk)  # always read: clears the "tapped" bit
-            down = bool(state & 0x8000)
-            tapped = bool(state & 0x0001)  # pressed and released between two frames
-            if in_front and (tapped or (down and not self._down[name])):
-                pressed.add(name)
-            self._down[name] = down
+    DEBOUNCE_S = 0.3  # one press can arrive both as a key and as a character
+
+    def poll(self, waitkey_code, now=None):
+        """Names of keys pressed since the last call ({"h", "space", ...}).
+
+        Physical keys (any layout) and characters from cv2.waitKey are merged;
+        the same key is reported at most once per DEBOUNCE_S.
+        """
+        import time
+        now = time.monotonic() if now is None else now
+        candidates = set()
+        char = self.CHARS.get(waitkey_code & 0xFF) if waitkey_code is not None and waitkey_code >= 0 else None
+        if char:
+            candidates.add(char)
+        if self._user32 is not None and self.hwnd:
+            in_front = self._user32.GetForegroundWindow() == self.hwnd
+            for name, vk in self.VK.items():
+                state = self._user32.GetAsyncKeyState(vk)  # always read: clears the "tapped" bit
+                down = bool(state & 0x8000)
+                tapped = bool(state & 0x0001)  # pressed and released between two frames
+                if in_front and (tapped or (down and not self._down[name])):
+                    candidates.add(name)
+                self._down[name] = down
+        pressed = {n for n in candidates if now - self._last.get(n, float("-inf")) >= self.DEBOUNCE_S}
+        for n in pressed:
+            self._last[n] = now
         return pressed
 
 

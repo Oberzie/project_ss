@@ -87,10 +87,22 @@ class HotkeysTest(unittest.TestCase):
     def test_waitkey_fallback(self):
         hk = ui.Hotkeys()
         hk._user32 = None  # behave like a non-Windows system
-        self.assertEqual(hk.poll(ord("h")), {"h"})
-        self.assertEqual(hk.poll(ord("Q")), {"q"})
-        self.assertEqual(hk.poll(27), {"esc"})
-        self.assertEqual(hk.poll(-1), set())
+        self.assertEqual(hk.poll(ord("h"), now=1.0), {"h"})
+        self.assertEqual(hk.poll(ord("Q"), now=2.0), {"q"})
+        self.assertEqual(hk.poll(27, now=3.0), {"esc"})
+        self.assertEqual(hk.poll(-1, now=4.0), set())
+
+    def test_key_and_char_of_one_press_count_once(self):
+        class FakeUser32:
+            def GetForegroundWindow(self):
+                return 42
+            def GetAsyncKeyState(self, vk):
+                return -32768 if vk == 0x48 else 0
+        hk = ui.Hotkeys()
+        hk._user32, hk.hwnd = FakeUser32(), 42
+        self.assertEqual(hk.poll(-1, now=10.0), {"h"})       # physical key
+        self.assertEqual(hk.poll(ord("h"), now=10.05), set())  # its character, next frame
+        self.assertEqual(hk.poll(ord("h"), now=11.0), {"h"})   # a later, separate press
 
     def test_physical_keys_any_layout(self):
         class FakeUser32:
@@ -105,13 +117,13 @@ class HotkeysTest(unittest.TestCase):
         hk = ui.Hotkeys()
         hk._user32, hk.hwnd = FakeUser32(), 42
         hk._user32.down = {0x48}           # physical H, whatever letter the layout types
-        self.assertEqual(hk.poll(-1), {"h"})
-        self.assertEqual(hk.poll(-1), set())  # still held: no repeat
+        self.assertEqual(hk.poll(-1, now=1.0), {"h"})
+        self.assertEqual(hk.poll(-1, now=2.0), set())  # still held: no repeat
         hk._user32.down = set()
-        hk.poll(-1)
+        hk.poll(-1, now=3.0)
         hk._user32.down = {0x48}
         hk._user32.front = 7                  # another window in front: ignored
-        self.assertEqual(hk.poll(-1), set())
+        self.assertEqual(hk.poll(-1, now=4.0), set())
 
     def test_very_short_tap_is_not_missed(self):
         class FakeUser32:
@@ -125,8 +137,8 @@ class HotkeysTest(unittest.TestCase):
         hk = ui.Hotkeys()
         hk._user32, hk.hwnd = FakeUser32(), 42
         hk._user32.tapped = {0x53}  # S pressed and released between two frames
-        self.assertEqual(hk.poll(-1), {"s"})
-        self.assertEqual(hk.poll(-1), set())
+        self.assertEqual(hk.poll(-1, now=1.0), {"s"})
+        self.assertEqual(hk.poll(-1, now=2.0), set())
 
 
 if __name__ == "__main__":
