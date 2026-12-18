@@ -95,10 +95,9 @@ class HotkeysTest(unittest.TestCase):
     def test_physical_keys_any_layout(self):
         class FakeUser32:
             def __init__(self):
-                self.down, self.front = set(), 42
+                self.down, self.front, self.tapped = set(), 42, set()
             def GetForegroundWindow(self):
                 return self.front
-                self.tapped = set()
             def GetAsyncKeyState(self, vk):
                 value = (-32768 if vk in self.down else 0) | (1 if vk in self.tapped else 0)
                 self.tapped.discard(vk)
