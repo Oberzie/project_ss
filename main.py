@@ -210,7 +210,8 @@ def main():
     show_help = False
     toast, toast_at = None, 0.0
     last_run = {}  # gesture -> time its action last ran (for ACTION_COOLDOWNS)
-    icon_tries = 0  # the window may need a few frames before it can get its icon
+    hotkeys = ui.Hotkeys()
+    icon_tries = 0  # the window may need a few frames before it can be found
     print("Окно камеры открыто. ПРОБЕЛ — вкл/выкл, S — настройки, H — подсказка, Q — выход.")
 
     def notify(text):
@@ -264,6 +265,7 @@ def main():
                     notify(run_action(name, **kwargs))
 
             # ---------- draw ----------
+            frame = ui.fit_to_window(frame, WINDOW)  # sharp text at the window's size
             shown = stabilizer.current or gesture
             if shown == gestures.PINCH and not conf.data["pinch_volume"]:
                 shown = None
@@ -280,18 +282,19 @@ def main():
             ))
 
             cv2.imshow(WINDOW, frame)
-            if 0 <= icon_tries < 30:
-                icon_tries = -1 if ui.set_window_icon(WINDOW, ICON_PATH) else icon_tries + 1
-            key = cv2.waitKey(1) & 0xFF
-            if key in (ord("q"), 27):
+            if hotkeys.hwnd is None and 0 <= icon_tries < 60:
+                hotkeys.hwnd = ui.find_own_window(WINDOW)
+                icon_tries = -1 if ui.set_window_icon(hotkeys.hwnd, ICON_PATH) else icon_tries + 1
+            keys = hotkeys.poll(cv2.waitKey(1))
+            if keys & {"q", "esc"}:
                 break
-            if key == ord(" "):
+            if "space" in keys:
                 enabled = not enabled
                 pinch.reset()
                 stabilizer.reset()
-            if key == ord("h"):
+            if "h" in keys:
                 show_help = not show_help
-            if key == ord("s") and open_settings_window():
+            if "s" in keys and open_settings_window():
                 notify("Открываю настройки")
             if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
                 break  # window closed with the X button

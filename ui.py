@@ -193,7 +193,7 @@ class Overlay:
     # ---------------- whole overlay ----------------
     def render(self, frame, st: UiState):
         h, w = frame.shape[:2]
-        s = h / 720
+        s = max(0.7, h / 720)
         m = int(20 * s)  # margin
 
         if not st.enabled:  # dim the picture while paused
@@ -257,24 +257,125 @@ class Overlay:
         return frame
 
 
-def set_window_icon(window_title, icon_path):
-    """Give the OpenCV window the app icon (Windows only, best effort)."""
-    if sys.platform != "win32" or not os.path.exists(icon_path):
+# ---------------- Windows helpers (best effort, never block) ----------------
+HIGHGUI_CLASS = "Main HighGUI class"  # top-level window class of cv2.namedWindow on Windows
+
+
+def find_own_window(title):
+    """HWND of *our* OpenCV window: right class, title and process id.
+
+    Matching only the title is not enough: the console of run.bat can have the
+    same title, and messaging another process's window can hang.
+    """
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    found = []
+    pid = os.getpid()
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def check(hwnd, _lparam):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value != pid:
+            return True
+        buf = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(hwnd, buf, 256)
+        if buf.value != HIGHGUI_CLASS:
+            return True
+        user32.GetWindowTextW(hwnd, buf, 256)
+        if buf.value == title:
+            found.append(hwnd)
+            return False
+        return True
+
+    try:
+        user32.EnumWindows(check, 0)
+    except Exception:
+        return None
+    return found[0] if found else None
+
+
+def set_window_icon(hwnd, icon_path):
+    """Give our window the app icon. Returns True when done."""
+    if sys.platform != "win32" or not hwnd or not os.path.exists(icon_path):
         return False
     try:
         import ctypes
+        from ctypes import wintypes
         user32 = ctypes.windll.user32
-        user32.FindWindowW.restype = ctypes.c_void_p
-        user32.LoadImageW.restype = ctypes.c_void_p
-        user32.SendMessageW.argtypes = (ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p)
-        hwnd = user32.FindWindowW(None, window_title)
-        if not hwnd:
-            return False
-        IMAGE_ICON, LR_LOADFROMFILE, WM_SETICON = 1, 0x10, 0x0080
+        user32.LoadImageW.restype = wintypes.HANDLE
+        user32.LoadImageW.argtypes = (wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT,
+                                      ctypes.c_int, ctypes.c_int, wintypes.UINT)
+        user32.SendMessageTimeoutW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM,
+                                               wintypes.LPARAM, wintypes.UINT, wintypes.UINT,
+                                               ctypes.POINTER(ctypes.c_size_t))
+        IMAGE_ICON, LR_LOADFROMFILE, WM_SETICON, SMTO_ABORTIFHUNG = 1, 0x10, 0x0080, 0x0002
+        result = ctypes.c_size_t()
         for kind, size in ((0, 16), (1, 32)):  # ICON_SMALL, ICON_BIG
             icon = user32.LoadImageW(None, icon_path, IMAGE_ICON, size, size, LR_LOADFROMFILE)
             if icon:
-                user32.SendMessageW(hwnd, WM_SETICON, kind, icon)
+                user32.SendMessageTimeoutW(hwnd, WM_SETICON, kind, icon, SMTO_ABORTIFHUNG, 200,
+                                           ctypes.byref(result))
         return True
     except Exception:
         return False
+
+
+class Hotkeys:
+    """Window shortcuts that work with any keyboard layout (Russian too).
+
+    On Windows the physical keys are read with GetAsyncKeyState, but only while
+    our window is in front; elsewhere the characters from cv2.waitKey are used.
+    """
+
+    VK = {"h": 0x48, "s": 0x53, "q": 0x51, "space": 0x20, "esc": 0x1B}
+    CHARS = {ord("h"): "h", ord("H"): "h", ord("s"): "s", ord("S"): "s", ord("q"): "q",
+             ord("Q"): "q", ord(" "): "space", 27: "esc"}
+
+    def __init__(self):
+        self.hwnd = None
+        self._down = {name: False for name in self.VK}
+        self._user32 = None
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                from ctypes import wintypes
+                self._user32 = ctypes.windll.user32
+                self._user32.GetForegroundWindow.restype = wintypes.HWND
+                self._user32.GetAsyncKeyState.restype = ctypes.c_short
+            except Exception:
+                self._user32 = None
+
+    def poll(self, waitkey_code):
+        """Names of keys pressed since the last call ({"h", "space", ...})."""
+        if self._user32 is None or not self.hwnd:
+            return {self.CHARS[waitkey_code & 0xFF]} if (waitkey_code & 0xFF) in self.CHARS else set()
+        pressed = set()
+        in_front = self._user32.GetForegroundWindow() == self.hwnd
+        for name, vk in self.VK.items():
+            down = in_front and bool(self._user32.GetAsyncKeyState(vk) & 0x8000)
+            if down and not self._down[name]:
+                pressed.add(name)
+            self._down[name] = down
+        return pressed
+
+
+def fit_to_window(frame, window):
+    """Resize the frame to the window's picture area, so text is drawn sharp
+    at screen resolution instead of being stretched by the window."""
+    try:
+        _x, _y, ww, wh = cv2.getWindowImageRect(window)
+    except cv2.error:
+        return frame
+    fh, fw = frame.shape[:2]
+    if ww <= 0 or wh <= 0:
+        return frame
+    scale = min(ww / fw, wh / fh)
+    if abs(scale - 1.0) < 0.02:
+        return frame
+    size = (max(1, int(fw * scale)), max(1, int(fh * scale)))
+    interp = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
+    return cv2.resize(frame, size, interpolation=interp)

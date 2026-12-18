@@ -77,5 +77,40 @@ class OverlayTest(unittest.TestCase):
         self.assertTrue((f != 100).any())
 
 
+    def test_fit_to_window_without_window_keeps_frame(self):
+        f = self.frame(640, 480)
+        self.assertIs(ui.fit_to_window(f, "no such window"), f)
+
+
+@unittest.skipUnless(HAVE_DEPS, "needs numpy, opencv and pillow")
+class HotkeysTest(unittest.TestCase):
+    def test_waitkey_fallback(self):
+        hk = ui.Hotkeys()
+        hk._user32 = None  # behave like a non-Windows system
+        self.assertEqual(hk.poll(ord("h")), {"h"})
+        self.assertEqual(hk.poll(ord("Q")), {"q"})
+        self.assertEqual(hk.poll(27), {"esc"})
+        self.assertEqual(hk.poll(-1), set())
+
+    def test_physical_keys_any_layout(self):
+        class FakeUser32:
+            def __init__(self):
+                self.down, self.front = set(), 42
+            def GetForegroundWindow(self):
+                return self.front
+            def GetAsyncKeyState(self, vk):
+                return -32768 if vk in self.down else 0
+        hk = ui.Hotkeys()
+        hk._user32, hk.hwnd = FakeUser32(), 42
+        hk._user32.down = {0x48}           # physical H, whatever letter the layout types
+        self.assertEqual(hk.poll(-1), {"h"})
+        self.assertEqual(hk.poll(-1), set())  # still held: no repeat
+        hk._user32.down = set()
+        hk.poll(-1)
+        hk._user32.down = {0x48}
+        hk._user32.front = 7                  # another window in front: ignored
+        self.assertEqual(hk.poll(-1), set())
+
+
 if __name__ == "__main__":
     unittest.main()

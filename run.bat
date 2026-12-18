@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Gesture Control
+title Gesture Control - console
 
 rem ---- find Python: py launcher, python on PATH, then Anaconda ----
 set "PY="
