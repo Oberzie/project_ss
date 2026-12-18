@@ -221,6 +221,19 @@ class ClassifyUprightTest(unittest.TestCase):
         self.assertEqual(classify(img(POSES[POINT])), POINT)
         self.assertEqual(classify(img(POSES[MIDDLE_FINGER])), MIDDLE_FINGER)
 
+    def test_point_with_thumb_resting_alongside(self):
+        # a relaxed thumb next to the index finger must not turn pointing into a pinch
+        for angle in (95, 105, 115, 125, 135):
+            for kw in ({}, {"rotate": 25}, {"mirror": True}, {"aspect": 16 / 9}):
+                with self.subTest(angle=angle, **kw):
+                    self.assertEqual(classify(img(make_hand(angle, "ext"), **kw),
+                                              aspect=kw.get("aspect", 1.0)), POINT)
+
+    def test_l_pose_is_still_pinch(self):
+        for kw in ({}, {"rotate": 30}, {"mirror": True}):
+            with self.subTest(**kw):
+                self.assertEqual(classify(img(make_hand(160, "ext"), **kw)), PINCH)
+
     def test_bad_input_returns_none(self):
         self.assertIsNone(classify(None))
         self.assertIsNone(classify([(0.5, 0.5)] * 3))

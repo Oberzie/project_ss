@@ -89,6 +89,11 @@ THUMB_VERTICAL_MARGIN = 0.15
 # "Closed" pinch: thumb tip touching the index tip while the index tip still
 # reaches away from the palm (unlike a fist). Keeps PINCH alive at volume 0.
 PINCH_CLOSED_DIST = 0.35
+# "L" pinch vs pointing: the thumb must be spread away from the index finger
+# (angle between them and distance from the index knuckle); a thumb resting
+# alongside the index finger still counts as pointing.
+L_MIN_ANGLE_DEG = 35.0
+L_MIN_DIST = 0.80
 INDEX_REACH_MIN = 1.0
 # pinch_level(): thumb-index tip distance mapped linearly from MIN..MAX to 0..1.
 PINCH_MIN = 0.15
@@ -179,6 +184,21 @@ def _thumb_direction(pts: list[tuple[float, float]], size: float) -> str | None:
     return None
 
 
+def _thumb_spread_from_index(pts, size) -> bool:
+    """True when the thumb points away from the index finger (an "L")."""
+    import math
+    t, tm = pts[THUMB_TIP], pts[THUMB_MCP]
+    im, it = pts[INDEX_MCP], pts[INDEX_TIP]
+    tv = (t[0] - tm[0], t[1] - tm[1])
+    iv = (it[0] - im[0], it[1] - im[1])
+    norm = math.hypot(*tv) * math.hypot(*iv)
+    if norm == 0:
+        return False
+    cos = max(-1.0, min(1.0, (tv[0] * iv[0] + tv[1] * iv[1]) / norm))
+    angle = math.degrees(math.acos(cos))
+    return angle >= L_MIN_ANGLE_DEG and _dist(t, im) / size >= L_MIN_DIST
+
+
 def classify(lm, aspect: float = 1.0) -> str | None:
     """Classify a hand pose into one of the gesture constants (or None)."""
     if lm is None or len(lm) < 21:
@@ -204,10 +224,10 @@ def classify(lm, aspect: float = 1.0) -> str | None:
     if tips_close and index_reach > INDEX_REACH_MIN:
         return PINCH
 
-    if thumb and index:
-        return PINCH  # "L" pose: thumb + index out
     if index:
-        return POINT
+        if thumb and _thumb_spread_from_index(pts, size):
+            return PINCH  # "L" pose: thumb clearly out to the side
+        return POINT  # thumb folded or resting alongside the index finger
     if thumb:
         direction = _thumb_direction(pts, size)
         if direction == "up":
