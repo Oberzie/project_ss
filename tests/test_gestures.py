@@ -24,7 +24,8 @@ if PROJECT_DIR not in sys.path:
 
 import gestures  # noqa: E402
 from gestures import (  # noqa: E402
-    FIST, MIDDLE_FINGER, OPEN_PALM, PINCH, PINKY, POINT, THUMB_DOWN, THUMB_UP, VICTORY,
+    FIST, MIDDLE_FINGER, OPEN_PALM, PINCH, PINKY, POINT, RING_FINGER, THUMB_DOWN, THUMB_UP,
+    VICTORY,
     GestureStabilizer, classify, fingers_up, pinch_level,
 )
 
@@ -142,6 +143,7 @@ POSES = {
     PINCH: make_hand(160, "ext"),           # "L" pose
     MIDDLE_FINGER: make_hand("fold", "curl", "ext"),
     PINKY: make_hand("fold", "curl", "curl", "curl", "ext"),
+    RING_FINGER: make_hand("fold", "curl", "curl", "ext", "curl"),
     THUMB_UP: make_hand(95),                # fist, thumb straight up
     THUMB_DOWN: None,                       # built below (wrist on top)
 }
@@ -181,7 +183,7 @@ class FingersUpTest(unittest.TestCase):
 
 class ClassifyUprightTest(unittest.TestCase):
     def test_each_gesture_upright(self):
-        for gesture in (OPEN_PALM, FIST, VICTORY, POINT, PINCH, THUMB_UP, MIDDLE_FINGER, PINKY):
+        for gesture in (OPEN_PALM, FIST, VICTORY, POINT, PINCH, THUMB_UP, MIDDLE_FINGER, PINKY, RING_FINGER):
             with self.subTest(gesture=gesture):
                 self.assertEqual(classify(img(gesture)), gesture)
 
@@ -248,7 +250,7 @@ class ClassifyUprightTest(unittest.TestCase):
 class ClassifyRobustnessTest(unittest.TestCase):
     """Rotation, mirroring, scale and non-square frames must not matter."""
 
-    GESTURES = (OPEN_PALM, FIST, VICTORY, POINT, PINCH, MIDDLE_FINGER, PINKY)
+    GESTURES = (OPEN_PALM, FIST, VICTORY, POINT, PINCH, MIDDLE_FINGER, PINKY, RING_FINGER)
 
     def test_rotation_and_mirror(self):
         for gesture in self.GESTURES:

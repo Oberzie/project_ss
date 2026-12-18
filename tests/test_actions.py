@@ -311,7 +311,7 @@ class LabelTests(ActionsTestCase):
     REQUIRED = (
         "play_pause", "next_track", "prev_track", "mute",
         "volume_up", "volume_down", "next_slide", "prev_slide", "set_volume",
-        "open_url", "open_spotify",
+        "open_url", "open_spotify", "open_telegram",
     )
 
     def test_public_api_exists(self):

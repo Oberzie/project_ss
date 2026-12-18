@@ -204,6 +204,27 @@ def open_spotify() -> bool:
     return True
 
 
+TELEGRAM_WEB = "https://web.telegram.org"
+
+
+def open_telegram() -> bool:
+    """Open Telegram Desktop (tg: link); Telegram Web if the app is missing."""
+    dry = is_dry_run()
+    if not dry:
+        try:
+            os.startfile("tg://")  # handled by the installed Telegram app
+        except (OSError, AttributeError):
+            try:
+                import webbrowser
+                if not webbrowser.open(TELEGRAM_WEB, new=2):
+                    return False
+            except Exception as exc:
+                log.warning("Opening Telegram failed: %s", exc)
+                return False
+    _record("open_telegram", "would open Telegram", dry)
+    return True
+
+
 def open_url(url: str) -> bool:
     """Open `url` in the default web browser (a new tab if it is already open)."""
     dry = is_dry_run()
@@ -350,6 +371,7 @@ def get_volume() -> float | None:
 # No-argument actions that a gesture can trigger by name.
 ACTIONS: dict[str, Callable[[], bool]] = {
     "open_spotify": open_spotify,
+    "open_telegram": open_telegram,
     "play_pause": play_pause,
     "next_track": next_track,
     "prev_track": prev_track,
@@ -373,6 +395,7 @@ ACTION_LABELS: dict[str, str] = {
     "set_volume": "Set Volume",
     "open_url": "Open Link",
     "open_spotify": "Spotify",
+    "open_telegram": "Telegram",
 }
 
 

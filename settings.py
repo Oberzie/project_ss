@@ -19,6 +19,7 @@ DEFAULT_URL = "https://www.youtube.com/watch?v=9HZxWNoyTJY"
 # (Pinch is not here: it controls the volume continuously, see "pinch_volume".)
 GESTURE_ORDER = [
     "OPEN_PALM", "FIST", "THUMB_UP", "THUMB_DOWN", "VICTORY", "POINT", "MIDDLE_FINGER", "PINKY",
+    "RING_FINGER",
 ]
 
 GESTURE_NAMES = {  # for the settings window
@@ -30,6 +31,7 @@ GESTURE_NAMES = {  # for the settings window
     "POINT": "Указательный палец",
     "MIDDLE_FINGER": "Средний палец",
     "PINKY": "Мизинец",
+    "RING_FINGER": "Безымянный палец",
 }
 
 GESTURE_SCREEN = {  # ASCII names for the camera window (OpenCV can't draw Cyrillic)
@@ -41,6 +43,7 @@ GESTURE_SCREEN = {  # ASCII names for the camera window (OpenCV can't draw Cyril
     "POINT": "Point",
     "MIDDLE_FINGER": "Middle",
     "PINKY": "Pinky",
+    "RING_FINGER": "Ring",
 }
 
 # Action id -> name in the settings window. "none" means the gesture does nothing.
@@ -56,6 +59,7 @@ ACTION_NAMES = {
     "prev_slide": "Предыдущий слайд (←)",
     "open_url": "Открыть видео YouTube",
     "open_spotify": "Открыть Spotify",
+    "open_telegram": "Открыть Telegram",
 }
 
 ACTION_SCREEN = {  # ASCII names for the camera window
@@ -69,6 +73,7 @@ ACTION_SCREEN = {  # ASCII names for the camera window
     "prev_slide": "Prev slide",
     "open_url": "YouTube",
     "open_spotify": "Spotify",
+    "open_telegram": "Telegram",
 }
 
 DEFAULTS = {
@@ -81,6 +86,7 @@ DEFAULTS = {
         "POINT": {"action": "prev_slide", "url": ""},
         "MIDDLE_FINGER": {"action": "open_url", "url": DEFAULT_URL},
         "PINKY": {"action": "open_spotify", "url": ""},
+        "RING_FINGER": {"action": "open_telegram", "url": ""},
     },
     "pinch_volume": True,  # pinch (thumb + index) sets the volume
     "camera": 0,           # camera number: 0, 1, ...
