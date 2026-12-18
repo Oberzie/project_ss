@@ -1,4 +1,6 @@
 mediapipe>=0.10.30
 numpy
+pillow
+sv-ttk
 pycaw; sys_platform == "win32"
 comtypes; sys_platform == "win32"

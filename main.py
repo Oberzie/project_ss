@@ -19,12 +19,17 @@ import time
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(APP_DIR, "models", "hand_landmarker.task")
+ICON_PATH = os.path.join(APP_DIR, "assets", "icon.ico")
 WINDOW = "Gesture Control"
 
 # Pinch (thumb + index) controls volume continuously; these tune how it feels.
 PINCH_ENGAGE_FRAMES = 5      # pinch must be held this many frames before it acts
 PINCH_UPDATE_EVERY_S = 0.15  # don't touch the volume more often than this
 PINCH_MIN_CHANGE = 0.03      # ignore changes smaller than 3%
+
+ACTION_COOLDOWNS = {"open_url": 5.0}  # extra pause: don't open a new tab on every gesture
+SETTINGS_CHECK_EVERY_S = 1.0          # how often to look for a changed settings.json
+CAMERA_SIZE = (1280, 720)             # asked from the camera; it may give less
 
 
 def parse_args():
@@ -45,18 +50,12 @@ import cv2  # noqa: E402  (imported after env setup on purpose)
 import actions  # noqa: E402
 import gestures  # noqa: E402
 import settings as config  # noqa: E402
+import ui  # noqa: E402
 
 if ARGS.dry_run:
     actions.DRY_RUN = True
 
-# Extra pause (seconds) for actions that should not repeat quickly.
-ACTION_COOLDOWNS = {"open_url": 5.0}  # don't open a new tab on every gesture
-SETTINGS_CHECK_EVERY_S = 1.0          # how often to look for a changed settings.json
-
-# On-screen text must be ASCII: OpenCV cannot draw Cyrillic.
-GESTURE_LABELS = dict(config.GESTURE_SCREEN, PINCH="Pinch")
-GESTURE_LABELS["VICTORY"] = "Victory (V)"
-GESTURE_LABELS["MIDDLE_FINGER"] = "Middle finger"
+GESTURE_NAMES = dict(config.GESTURE_NAMES, PINCH="Щипок")
 
 
 class Settings:
@@ -80,7 +79,10 @@ class Settings:
         self.bindings = config.bindings(self.data)
         self.camera = ARGS.camera if ARGS.camera is not None else self.data["camera"]
         self.mirror = False if ARGS.no_mirror else self.data["mirror"]
-        self.help_lines = help_lines(self.data, self.bindings)
+        self.help_rows = [(config.GESTURE_NAMES[g], config.ACTION_NAMES[self.bindings[g][0]])
+                          for g in config.GESTURE_ORDER if g in self.bindings]
+        if self.data["pinch_volume"]:
+            self.help_rows.append(("Щипок", "Громкость плавно"))
 
     def changed(self, now):
         """Reload if settings.json changed since the last look. True if it did."""
@@ -91,14 +93,6 @@ class Settings:
             return False
         self.load()
         return True
-
-
-def help_lines(data, bound):
-    lines = [f"{config.GESTURE_SCREEN[g]:<11}-> {config.screen_label(*bound[g])}"
-             for g in config.GESTURE_ORDER if g in bound]
-    if data["pinch_volume"]:
-        lines.append(f"{'Pinch':<11}-> Volume level")
-    return lines + ["", "SPACE on/off  S settings", "H help  Q quit"]
 
 
 def open_settings_window():
@@ -116,29 +110,12 @@ def open_settings_window():
         return False
 
 
-GREEN, RED, WHITE, YELLOW, BLACK = (80, 200, 80), (60, 60, 230), (255, 255, 255), (0, 215, 255), (0, 0, 0)
-FONT = cv2.FONT_HERSHEY_SIMPLEX
-
-
-def label(img, text, org, scale=0.6, color=WHITE, thick=1):
-    """Text with a dark box behind it so it is readable on any background."""
-    (w, h), base = cv2.getTextSize(text, FONT, scale, thick)
-    x, y = org
-    cv2.rectangle(img, (x - 4, y - h - 6), (x + w + 4, y + base + 2), BLACK, -1)
-    cv2.putText(img, text, (x, y), FONT, scale, color, thick, cv2.LINE_AA)
-
-
-def bar(img, x, y, w, h, value, color):
-    """Horizontal progress bar, value in [0, 1]."""
-    value = max(0.0, min(1.0, value))
-    cv2.rectangle(img, (x, y), (x + w, y + h), WHITE, 1)
-    cv2.rectangle(img, (x + 1, y + 1), (x + 1 + int((w - 2) * value), y + h - 1), color, -1)
-
-
 def run_action(name, **kwargs):
-    """Call actions.<name>() and return a short label for the screen."""
+    """Call actions.<name>() and return the text for the on-screen toast."""
     getattr(actions, name)(**kwargs)
-    return config.screen_label(name, kwargs)
+    if name == "open_url":
+        return "Открываю YouTube"
+    return config.ACTION_NAMES.get(name, name)
 
 
 class PinchVolume:
@@ -178,13 +155,21 @@ class PinchVolume:
 
 
 def open_camera(index):
-    """DirectShow opens much faster on Windows; fall back to the default backend."""
+    """Open the camera in HD. DirectShow + MJPG is fast on Windows; fall back to default."""
+    cap = None
     if sys.platform == "win32":
         cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
         if cap.isOpened():
-            return cap
-        cap.release()
-    return cv2.VideoCapture(index)
+            cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        else:
+            cap.release()
+            cap = None
+    if cap is None:
+        cap = cv2.VideoCapture(index)
+    if cap.isOpened():
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_SIZE[0])
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_SIZE[1])
+    return cap
 
 
 def check_install():
@@ -215,16 +200,22 @@ def main():
         tracker.close()
         sys.exit(1)
 
-    cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
+    cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+    cv2.resizeWindow(WINDOW, 1120, 630)
+    overlay = ui.Overlay()
     stabilizer = gestures.GestureStabilizer(hold_frames=conf.data["hold_frames"],
                                             cooldown_s=conf.data["cooldown_s"])
     pinch = PinchVolume()
     enabled = True
-    show_help = True
-    last_action, last_action_at = "", 0.0
+    show_help = False
+    toast, toast_at = None, 0.0
     last_run = {}  # gesture -> time its action last ran (for ACTION_COOLDOWNS)
-    fps, fps_t, fps_n = 0.0, time.monotonic(), 0
+    icon_tries = 0  # the window may need a few frames before it can get its icon
     print("Окно камеры открыто. ПРОБЕЛ — вкл/выкл, S — настройки, H — подсказка, Q — выход.")
+
+    def notify(text):
+        nonlocal toast, toast_at
+        toast, toast_at = text, time.monotonic()
 
     try:
         while True:
@@ -235,7 +226,7 @@ def main():
                 stabilizer.reset()
                 pinch.reset()
                 last_run.clear()
-                last_action, last_action_at = "Settings applied", now
+                notify("Настройки применены")
                 if conf.camera != camera_index:
                     new_cap = open_camera(conf.camera)
                     if new_cap.isOpened():
@@ -243,7 +234,7 @@ def main():
                         cap, camera_index = new_cap, conf.camera
                     else:
                         new_cap.release()
-                        last_action = f"Camera {conf.camera} not found"
+                        notify(f"Камера {conf.camera} не найдена")
 
             ok, frame = cap.read()
             if not ok:
@@ -254,14 +245,13 @@ def main():
 
             lm = tracker.process(frame, int(now * 1000))
             gesture = gestures.classify(lm, aspect=tracker.aspect) if lm is not None else None
-            if lm is not None:
-                tracker.draw(frame, lm)
+            pinching = gesture == gestures.PINCH and conf.data["pinch_volume"]
 
-            if enabled and gesture == gestures.PINCH and conf.data["pinch_volume"]:
-                level = gestures.pinch_level(lm, aspect=tracker.aspect)
-                applied = pinch.update(level, now)
-                if applied is not None:
-                    last_action, last_action_at = f"Volume {round(applied * 100)}%", now
+            volume = None
+            if pinching:
+                volume = gestures.pinch_level(lm, aspect=tracker.aspect)
+                if enabled and pinch.update(volume, now) is not None:
+                    notify(f"Громкость {round(volume * 100)}%")
             else:
                 pinch.reset()
 
@@ -271,44 +261,38 @@ def main():
                 # the extra pause is per gesture, so two different links don't block each other
                 if now - last_run.get(fired, float("-inf")) >= ACTION_COOLDOWNS.get(name, 0.0):
                     last_run[fired] = now
-                    last_action, last_action_at = run_action(name, **kwargs), now
+                    notify(run_action(name, **kwargs))
 
-            # ---------- overlay ----------
-            h, w = frame.shape[:2]
-            label(frame, "ON" if enabled else "PAUSED (space)", (12, 28), 0.7,
-                  GREEN if enabled else RED, 2)
+            # ---------- draw ----------
             shown = stabilizer.current or gesture
-            if shown:
-                label(frame, GESTURE_LABELS.get(shown, shown), (12, 62), 0.7, YELLOW, 2)
-                if shown != gestures.PINCH:
-                    bar(frame, 12, 72, 160, 10, stabilizer.progress, YELLOW)
-            if gesture == gestures.PINCH and lm is not None and conf.data["pinch_volume"]:
-                lvl = gestures.pinch_level(lm, aspect=tracker.aspect)
-                label(frame, f"Volume {round(lvl * 100)}%", (12, 108), 0.6)
-                bar(frame, 12, 118, 160, 12, lvl, GREEN)
-            if last_action and now - last_action_at < 2.0:
-                label(frame, last_action, (12, h - 20), 0.9, GREEN, 2)
-            if show_help:
-                for i, line in enumerate(conf.help_lines):
-                    if line:
-                        label(frame, line, (w - 300, 28 + i * 24), 0.5)
-            fps_n += 1
-            if now - fps_t >= 1.0:
-                fps, fps_t, fps_n = fps_n / (now - fps_t), now, 0
-            label(frame, f"{fps:.0f} FPS", (w - 90, h - 14), 0.5)
+            if shown == gestures.PINCH and not conf.data["pinch_volume"]:
+                shown = None
+            overlay.draw_hand(frame, lm, active=enabled)
+            overlay.render(frame, ui.UiState(
+                enabled=enabled,
+                gesture=GESTURE_NAMES.get(shown) if shown else None,
+                progress=None if shown in (None, gestures.PINCH) else stabilizer.progress,
+                toast=toast,
+                toast_age=time.monotonic() - toast_at,
+                volume=volume,
+                show_help=show_help,
+                help_rows=conf.help_rows,
+            ))
 
             cv2.imshow(WINDOW, frame)
+            if 0 <= icon_tries < 30:
+                icon_tries = -1 if ui.set_window_icon(WINDOW, ICON_PATH) else icon_tries + 1
             key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), 27):
                 break
             if key == ord(" "):
                 enabled = not enabled
                 pinch.reset()
+                stabilizer.reset()
             if key == ord("h"):
                 show_help = not show_help
-            if key == ord("s"):
-                if open_settings_window():
-                    last_action, last_action_at = "Settings opened", now
+            if key == ord("s") and open_settings_window():
+                notify("Открываю настройки")
             if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
                 break  # window closed with the X button
     finally:
