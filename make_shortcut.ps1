@@ -7,13 +7,20 @@ if (-not (Test-Path $pythonw)) {
     exit 1
 }
 $desktop = [Environment]::GetFolderPath('Desktop')
-$lnkPath = Join-Path $desktop 'Gesture Control.lnk'
+$icon = (Join-Path $app 'assets\icon.ico') + ',0'
 $shell = New-Object -ComObject WScript.Shell
-$lnk = $shell.CreateShortcut($lnkPath)
-$lnk.TargetPath = $pythonw
-$lnk.Arguments = '"' + (Join-Path $app 'launcher.pyw') + '"'
-$lnk.WorkingDirectory = $app
-$lnk.IconLocation = (Join-Path $app 'assets\icon.ico') + ',0'
-$lnk.Description = 'Gesture Control: control the PC with hand gestures'
-$lnk.Save()
-Write-Host "Shortcut created: $lnkPath"
+
+function New-AppShortcut($name, $script, $description) {
+    $lnkPath = Join-Path $desktop ($name + '.lnk')
+    $lnk = $shell.CreateShortcut($lnkPath)
+    $lnk.TargetPath = $pythonw
+    $lnk.Arguments = '"' + (Join-Path $app $script) + '"'
+    $lnk.WorkingDirectory = $app
+    $lnk.IconLocation = $icon
+    $lnk.Description = $description
+    $lnk.Save()
+    Write-Host "Shortcut created: $lnkPath"
+}
+
+New-AppShortcut 'Gesture Control' 'launcher.pyw' 'Gesture Control: control the PC with hand gestures'
+New-AppShortcut 'Gesture Control Settings' 'settings_gui.pyw' 'Gesture Control: choose what each gesture does'

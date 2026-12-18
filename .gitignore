@@ -3,3 +3,5 @@ models/
 __pycache__/
 *.pyc
 logs/
+settings.json
+settings.json.tmp
