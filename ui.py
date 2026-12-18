@@ -356,8 +356,10 @@ class Hotkeys:
         pressed = set()
         in_front = self._user32.GetForegroundWindow() == self.hwnd
         for name, vk in self.VK.items():
-            down = in_front and bool(self._user32.GetAsyncKeyState(vk) & 0x8000)
-            if down and not self._down[name]:
+            state = self._user32.GetAsyncKeyState(vk)  # always read: clears the "tapped" bit
+            down = bool(state & 0x8000)
+            tapped = bool(state & 0x0001)  # pressed and released between two frames
+            if in_front and (tapped or (down and not self._down[name])):
                 pressed.add(name)
             self._down[name] = down
         return pressed

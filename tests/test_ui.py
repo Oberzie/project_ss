@@ -98,8 +98,11 @@ class HotkeysTest(unittest.TestCase):
                 self.down, self.front = set(), 42
             def GetForegroundWindow(self):
                 return self.front
+                self.tapped = set()
             def GetAsyncKeyState(self, vk):
-                return -32768 if vk in self.down else 0
+                value = (-32768 if vk in self.down else 0) | (1 if vk in self.tapped else 0)
+                self.tapped.discard(vk)
+                return value
         hk = ui.Hotkeys()
         hk._user32, hk.hwnd = FakeUser32(), 42
         hk._user32.down = {0x48}           # physical H, whatever letter the layout types
@@ -109,6 +112,21 @@ class HotkeysTest(unittest.TestCase):
         hk.poll(-1)
         hk._user32.down = {0x48}
         hk._user32.front = 7                  # another window in front: ignored
+        self.assertEqual(hk.poll(-1), set())
+
+    def test_very_short_tap_is_not_missed(self):
+        class FakeUser32:
+            tapped = set()
+            def GetForegroundWindow(self):
+                return 42
+            def GetAsyncKeyState(self, vk):
+                value = 1 if vk in self.tapped else 0
+                self.tapped.discard(vk)
+                return value
+        hk = ui.Hotkeys()
+        hk._user32, hk.hwnd = FakeUser32(), 42
+        hk._user32.tapped = {0x53}  # S pressed and released between two frames
+        self.assertEqual(hk.poll(-1), {"s"})
         self.assertEqual(hk.poll(-1), set())
 
 
