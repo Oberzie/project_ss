@@ -18,7 +18,7 @@ NAME_TO_ACTION = {name: action for action, name in config.ACTION_NAMES.items()}
 
 
 def fix_url(url: str) -> str:
-    """Add https:// to links like youtube.com/watch?v=..."""
+    """Add https:// to links like youtube.com/watch?v=... or youtu.be/..."""
     url = url.strip()
     if url and "://" not in url and "." in url.split("/")[0]:
         url = "https://" + url
@@ -52,7 +52,7 @@ class SettingsWindow:
         # ---- gestures -> actions ----
         box = ttk.LabelFrame(page, text=" Жесты ", padding=(12, 8))
         box.grid(sticky="ew")
-        for col, text in enumerate(("Жест", "Действие", "Ссылка (для «Открыть ссылку»)")):
+        for col, text in enumerate(("Жест", "Действие", "Ссылка на YouTube")):
             ttk.Label(box, text=text, style="Hint.TLabel").grid(row=0, column=col, sticky="w", padx=(0, 12))
         self.rows = {}
         names = list(config.ACTION_NAMES.values())
@@ -149,7 +149,7 @@ class SettingsWindow:
         }
 
     def sync_row(self, gesture):
-        """The link box is only editable for "Открыть ссылку"."""
+        """The link box is only editable for "Открыть видео YouTube"."""
         action_var, _url_var, entry = self.rows[gesture]
         is_link = NAME_TO_ACTION[action_var.get()] == "open_url"
         entry.configure(state="normal" if is_link else "disabled")
@@ -173,7 +173,8 @@ class SettingsWindow:
         bad = config.bad_urls(conf)
         if bad:
             names = ", ".join(f"«{config.GESTURE_NAMES[g]}»" for g in bad)
-            messagebox.showerror(TITLE, f"Нужна ссылка вида https://… для: {names}")
+            messagebox.showerror(TITLE, "Нужна ссылка на YouTube (youtube.com или youtu.be) "
+                                        f"для: {names}")
             self.set_status("Не сохранено: проверь ссылки.", "Err.TLabel")
             return False
         try:

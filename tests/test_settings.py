@@ -37,7 +37,7 @@ class SettingsTest(unittest.TestCase):
 
     def test_save_and_load_round_trip(self):
         conf = config.load_settings(self.path)
-        conf["gestures"]["FIST"] = {"action": "open_url", "url": "https://example.com/x"}
+        conf["gestures"]["FIST"] = {"action": "open_url", "url": "https://youtu.be/xyz"}
         conf["camera"], conf["mirror"], conf["pinch_volume"] = 1, False, False
         conf["hold_frames"], conf["cooldown_s"] = 10, 2.5
         config.save_settings(conf, self.path)
@@ -82,6 +82,23 @@ class SettingsTest(unittest.TestCase):
         for url in bad:
             self.assertFalse(config.is_valid_url(url), url)
 
+    def test_only_youtube_links(self):
+        yes = ["https://www.youtube.com/watch?v=abc", "https://youtu.be/abc?si=1",
+               "http://m.youtube.com/watch?v=a", "https://music.youtube.com/watch?v=a",
+               "https://YouTube.com/shorts/x"]
+        no = ["https://example.com", "https://youtube.com.evil.org/x", "https://notyoutube.com/x",
+              "https://evil.org/youtube.com", "youtube.com/watch?v=a", ""]
+        for url in yes:
+            self.assertTrue(config.is_youtube_url(url), url)
+        for url in no:
+            self.assertFalse(config.is_youtube_url(url), url)
+
+    def test_non_youtube_link_is_never_bound(self):
+        conf = config.load_settings(self.path)
+        conf["gestures"]["VICTORY"] = {"action": "open_url", "url": "https://example.com"}
+        self.assertNotIn("VICTORY", config.bindings(conf))
+        self.assertEqual(config.bad_urls(conf), ["VICTORY"])
+
     def test_bindings_skip_none_and_bad_links(self):
         conf = config.load_settings(self.path)
         conf["gestures"]["FIST"]["action"] = "none"
@@ -116,7 +133,6 @@ class SettingsTest(unittest.TestCase):
     def test_screen_label(self):
         self.assertEqual(config.screen_label("open_url", {"url": "https://youtu.be/x"}), "YouTube")
         self.assertEqual(config.screen_label("open_url", {"url": "https://www.youtube.com/watch?v=x"}), "YouTube")
-        self.assertEqual(config.screen_label("open_url", {"url": "https://vk.com"}), "Open link")
         self.assertEqual(config.screen_label("mute", {}), "Mute")
 
 

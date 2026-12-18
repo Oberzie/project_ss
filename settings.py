@@ -52,7 +52,7 @@ ACTION_NAMES = {
     "volume_down": "Громкость −10%",
     "next_slide": "Следующий слайд (→)",
     "prev_slide": "Предыдущий слайд (←)",
-    "open_url": "Открыть ссылку",
+    "open_url": "Открыть видео YouTube",
 }
 
 ACTION_SCREEN = {  # ASCII names for the camera window
@@ -64,7 +64,7 @@ ACTION_SCREEN = {  # ASCII names for the camera window
     "volume_down": "Volume -10%",
     "next_slide": "Next slide",
     "prev_slide": "Prev slide",
-    "open_url": "Open link",
+    "open_url": "YouTube",
 }
 
 DEFAULTS = {
@@ -93,6 +93,20 @@ def is_valid_url(url) -> bool:
         return False
     parsed = urlparse(url.strip())
     return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+YOUTUBE_HOSTS = {
+    "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
+    "youtu.be", "www.youtu.be",
+}
+
+
+def is_youtube_url(url) -> bool:
+    """True only for links to YouTube (youtube.com or youtu.be)."""
+    if not is_valid_url(url):
+        return False
+    host = urlparse(url.strip()).hostname or ""
+    return host.lower() in YOUTUBE_HOSTS
 
 
 def _clamp(value, key, cast):
@@ -155,18 +169,18 @@ def save_settings(data: dict, path: str = SETTINGS_PATH) -> dict:
 
 
 def bad_urls(data: dict) -> list:
-    """Gestures set to "open_url" whose link is not a valid http(s) URL."""
+    """Gestures set to "open_url" whose link is not a YouTube link."""
     return [
         name for name in GESTURE_ORDER
         if data["gestures"][name]["action"] == "open_url"
-        and not is_valid_url(data["gestures"][name]["url"])
+        and not is_youtube_url(data["gestures"][name]["url"])
     ]
 
 
 def bindings(data: dict) -> dict:
     """gesture -> (action id, kwargs) for every gesture that does something.
 
-    "open_url" without a valid link is left out, so it can never misfire.
+    "open_url" without a YouTube link is left out, so it can never open anything else.
     """
     result = {}
     for name in GESTURE_ORDER:
@@ -175,7 +189,7 @@ def bindings(data: dict) -> dict:
         if action == "none":
             continue
         if action == "open_url":
-            if not is_valid_url(entry["url"]):
+            if not is_youtube_url(entry["url"]):
                 continue
             result[name] = (action, {"url": entry["url"].strip()})
         else:
@@ -185,7 +199,4 @@ def bindings(data: dict) -> dict:
 
 def screen_label(action: str, kwargs: dict) -> str:
     """Short ASCII label for the camera window."""
-    if action == "open_url":
-        host = urlparse(kwargs.get("url", "")).netloc.lower()
-        return "YouTube" if "youtu" in host else "Open link"
     return ACTION_SCREEN.get(action, action)

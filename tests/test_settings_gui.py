@@ -59,10 +59,16 @@ class SettingsWindowTest(unittest.TestCase):
         self.assertEqual(saved["gestures"]["FIST"]["action"], "next_track")
 
     def test_link_gets_https_prefix(self):
-        self.set_row("POINT", "open_url", "vk.com/feed")
+        self.set_row("POINT", "open_url", "youtu.be/abc123")
         self.assertTrue(self.win.save())
         saved = self.gui.config.load_settings(self.path)
-        self.assertEqual(saved["gestures"]["POINT"]["url"], "https://vk.com/feed")
+        self.assertEqual(saved["gestures"]["POINT"]["url"], "https://youtu.be/abc123")
+
+    def test_non_youtube_link_is_not_saved(self):
+        self.set_row("POINT", "open_url", "https://example.com/page")
+        self.assertFalse(self.win.save())
+        self.assertTrue(self.errors)
+        self.assertFalse(os.path.exists(self.path))
 
     def test_bad_link_is_not_saved(self):
         self.set_row("POINT", "open_url", "not a link")
