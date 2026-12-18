@@ -43,6 +43,7 @@ THUMB_DOWN = "THUMB_DOWN"
 VICTORY = "VICTORY"
 POINT = "POINT"
 PINCH = "PINCH"
+MIDDLE_FINGER = "MIDDLE_FINGER"
 
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
@@ -190,6 +191,8 @@ def classify(lm, aspect: float = 1.0) -> str | None:
         return OPEN_PALM
     if index and middle and not ring and not pinky:
         return VICTORY  # thumb may be either way
+    if middle and not index and not ring and not pinky:
+        return MIDDLE_FINGER  # only the middle finger up; thumb may be either way
 
     if middle or ring or pinky:
         return None  # every remaining gesture needs these three folded

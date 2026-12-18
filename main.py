@@ -43,15 +43,24 @@ import gestures  # noqa: E402
 if ARGS.dry_run:
     actions.DRY_RUN = True
 
-# Which gesture triggers which action (function name in actions.py).
+YOUTUBE_URL = "https://www.youtube.com/watch?v=9HZxWNoyTJY"
+
+# Which gesture triggers which action: (function name in actions.py, its arguments).
 GESTURE_ACTIONS = {
-    gestures.OPEN_PALM: "play_pause",
-    gestures.FIST: "mute",
-    gestures.THUMB_UP: "volume_up",
-    gestures.THUMB_DOWN: "volume_down",
-    gestures.VICTORY: "next_slide",
-    gestures.POINT: "prev_slide",
+    gestures.OPEN_PALM: ("play_pause", {}),
+    gestures.FIST: ("mute", {}),
+    gestures.THUMB_UP: ("volume_up", {}),
+    gestures.THUMB_DOWN: ("volume_down", {}),
+    gestures.VICTORY: ("next_slide", {}),
+    gestures.POINT: ("prev_slide", {}),
+    gestures.MIDDLE_FINGER: ("open_url", {"url": YOUTUBE_URL}),
 }
+
+# Extra pause (seconds) for actions that should not repeat quickly.
+ACTION_COOLDOWNS = {"open_url": 5.0}  # don't open a new tab on every gesture
+
+# On-screen names that differ from actions.ACTION_LABELS.
+SCREEN_LABELS = {"open_url": "YouTube"}
 
 # On-screen text must be ASCII: OpenCV cannot draw Cyrillic.
 GESTURE_LABELS = {
@@ -62,6 +71,7 @@ GESTURE_LABELS = {
     gestures.VICTORY: "Victory (V)",
     gestures.POINT: "Point",
     gestures.PINCH: "Pinch",
+    gestures.MIDDLE_FINGER: "Middle finger",
 }
 
 HELP_LINES = [
@@ -72,6 +82,7 @@ HELP_LINES = [
     "V (2 fing) -> Next slide",
     "Point      -> Prev slide",
     "Pinch      -> Volume level",
+    "Middle     -> YouTube",
     "",
     "SPACE on/off  H help  Q quit",
 ]
@@ -99,7 +110,7 @@ def run_action(name, **kwargs):
     """Call actions.<name>() and return a short label for the screen."""
     func = getattr(actions, name)
     func(**kwargs)
-    return actions.ACTION_LABELS.get(name, name)
+    return SCREEN_LABELS.get(name) or actions.ACTION_LABELS.get(name, name)
 
 
 class PinchVolume:
@@ -180,6 +191,7 @@ def main():
     enabled = True
     show_help = True
     last_action, last_action_at = "", 0.0
+    last_run = {}  # action name -> time it last ran (for ACTION_COOLDOWNS)
     fps, fps_t, fps_n = 0.0, time.monotonic(), 0
     print("Окно камеры открыто. ПРОБЕЛ — вкл/выкл, H — подсказка, Q — выход.")
 
@@ -208,7 +220,10 @@ def main():
 
             fired = stabilizer.update(gesture, now)
             if enabled and fired in GESTURE_ACTIONS:
-                last_action, last_action_at = run_action(GESTURE_ACTIONS[fired]), now
+                name, kwargs = GESTURE_ACTIONS[fired]
+                if now - last_run.get(name, float("-inf")) >= ACTION_COOLDOWNS.get(name, 0.0):
+                    last_run[name] = now
+                    last_action, last_action_at = run_action(name, **kwargs), now
 
             # ---------- overlay ----------
             h, w = frame.shape[:2]

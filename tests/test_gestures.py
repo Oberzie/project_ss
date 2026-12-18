@@ -24,7 +24,7 @@ if PROJECT_DIR not in sys.path:
 
 import gestures  # noqa: E402
 from gestures import (  # noqa: E402
-    FIST, OPEN_PALM, PINCH, POINT, THUMB_DOWN, THUMB_UP, VICTORY,
+    FIST, MIDDLE_FINGER, OPEN_PALM, PINCH, POINT, THUMB_DOWN, THUMB_UP, VICTORY,
     GestureStabilizer, classify, fingers_up, pinch_level,
 )
 
@@ -140,6 +140,7 @@ POSES = {
     VICTORY: make_hand("fold", "ext", "ext", spread={"index": 8, "middle": -6}),
     POINT: make_hand("fold", "ext"),
     PINCH: make_hand(160, "ext"),           # "L" pose
+    MIDDLE_FINGER: make_hand("fold", "curl", "ext"),
     THUMB_UP: make_hand(95),                # fist, thumb straight up
     THUMB_DOWN: None,                       # built below (wrist on top)
 }
@@ -179,7 +180,7 @@ class FingersUpTest(unittest.TestCase):
 
 class ClassifyUprightTest(unittest.TestCase):
     def test_each_gesture_upright(self):
-        for gesture in (OPEN_PALM, FIST, VICTORY, POINT, PINCH, THUMB_UP):
+        for gesture in (OPEN_PALM, FIST, VICTORY, POINT, PINCH, THUMB_UP, MIDDLE_FINGER):
             with self.subTest(gesture=gesture):
                 self.assertEqual(classify(img(gesture)), gesture)
 
@@ -212,6 +213,14 @@ class ClassifyUprightTest(unittest.TestCase):
         # Only the pinky up.
         self.assertIsNone(classify(img(make_hand("fold", pinky="ext"))))
 
+    def test_middle_finger_with_thumb_out(self):
+        self.assertEqual(classify(img(make_hand(130, "curl", "ext"))), MIDDLE_FINGER)
+
+    def test_middle_finger_is_not_victory_or_point(self):
+        self.assertEqual(classify(img(POSES[VICTORY])), VICTORY)
+        self.assertEqual(classify(img(POSES[POINT])), POINT)
+        self.assertEqual(classify(img(POSES[MIDDLE_FINGER])), MIDDLE_FINGER)
+
     def test_bad_input_returns_none(self):
         self.assertIsNone(classify(None))
         self.assertIsNone(classify([(0.5, 0.5)] * 3))
@@ -220,7 +229,7 @@ class ClassifyUprightTest(unittest.TestCase):
 class ClassifyRobustnessTest(unittest.TestCase):
     """Rotation, mirroring, scale and non-square frames must not matter."""
 
-    GESTURES = (OPEN_PALM, FIST, VICTORY, POINT, PINCH)
+    GESTURES = (OPEN_PALM, FIST, VICTORY, POINT, PINCH, MIDDLE_FINGER)
 
     def test_rotation_and_mirror(self):
         for gesture in self.GESTURES:

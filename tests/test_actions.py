@@ -311,6 +311,7 @@ class LabelTests(ActionsTestCase):
     REQUIRED = (
         "play_pause", "next_track", "prev_track", "mute",
         "volume_up", "volume_down", "next_slide", "prev_slide", "set_volume",
+        "open_url",
     )
 
     def test_public_api_exists(self):
@@ -320,7 +321,7 @@ class LabelTests(ActionsTestCase):
 
     def test_labels_cover_every_action(self):
         self.assertEqual(set(actions.ACTION_LABELS), set(self.REQUIRED))
-        self.assertEqual(set(actions.ACTIONS) | {"set_volume"}, set(self.REQUIRED))
+        self.assertEqual(set(actions.ACTIONS) | {"set_volume", "open_url"}, set(self.REQUIRED))
         for name, func in actions.ACTIONS.items():
             self.assertIs(func, getattr(actions, name))
 
@@ -334,6 +335,35 @@ class LabelTests(ActionsTestCase):
         self.assertEqual(actions.last_action_label("-"), "-")
         actions.next_slide()
         self.assertEqual(actions.last_action_label(), "Next Slide")
+
+class OpenUrlTests(unittest.TestCase):
+    def setUp(self):
+        self._dry = actions.DRY_RUN
+        actions.DRY_RUN = True
+        actions.history.clear()
+
+    def tearDown(self):
+        actions.DRY_RUN = self._dry
+
+    def test_open_url_dry_run_records_and_does_not_open(self):
+        from unittest import mock
+        with mock.patch("webbrowser.open") as opener:
+            self.assertTrue(actions.open_url("https://example.com"))
+        opener.assert_not_called()
+        self.assertEqual(actions.history[-1], "open_url")
+
+    def test_open_url_real_mode_uses_webbrowser(self):
+        from unittest import mock
+        with mock.patch.object(actions, "is_dry_run", return_value=False), \
+                mock.patch("webbrowser.open", return_value=True) as opener:
+            self.assertTrue(actions.open_url("https://example.com"))
+        opener.assert_called_once_with("https://example.com", new=2)
+
+    def test_open_url_failure_returns_false(self):
+        from unittest import mock
+        with mock.patch.object(actions, "is_dry_run", return_value=False), \
+                mock.patch("webbrowser.open", return_value=False):
+            self.assertFalse(actions.open_url("https://example.com"))
 
 
 if __name__ == "__main__":

@@ -183,6 +183,23 @@ def prev_slide() -> bool:
     return _key_action("prev_slide", VK_LEFT)
 
 
+def open_url(url: str) -> bool:
+    """Open `url` in the default web browser (a new tab if it is already open)."""
+    dry = is_dry_run()
+    if not dry:
+        try:
+            import webbrowser
+
+            if not webbrowser.open(url, new=2):
+                log.warning("No web browser could open %s", url)
+                return False
+        except Exception as exc:  # never let the browser crash the app
+            log.warning("Opening %s failed: %s", url, exc)
+            return False
+    _record("open_url", f"would open {url}", dry)
+    return True
+
+
 # --------------------------------------------------------------------------
 # Absolute master volume via pycaw (optional)
 # --------------------------------------------------------------------------
@@ -332,6 +349,7 @@ ACTION_LABELS: dict[str, str] = {
     "next_slide": "Next Slide",
     "prev_slide": "Previous Slide",
     "set_volume": "Set Volume",
+    "open_url": "Open Link",
 }
 
 
