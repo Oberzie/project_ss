@@ -24,7 +24,7 @@ if PROJECT_DIR not in sys.path:
 
 import gestures  # noqa: E402
 from gestures import (  # noqa: E402
-    FIST, MIDDLE_FINGER, OPEN_PALM, PINCH, POINT, THUMB_DOWN, THUMB_UP, VICTORY,
+    FIST, MIDDLE_FINGER, OPEN_PALM, PINCH, PINKY, POINT, THUMB_DOWN, THUMB_UP, VICTORY,
     GestureStabilizer, classify, fingers_up, pinch_level,
 )
 
@@ -141,6 +141,7 @@ POSES = {
     POINT: make_hand("fold", "ext"),
     PINCH: make_hand(160, "ext"),           # "L" pose
     MIDDLE_FINGER: make_hand("fold", "curl", "ext"),
+    PINKY: make_hand("fold", "curl", "curl", "curl", "ext"),
     THUMB_UP: make_hand(95),                # fist, thumb straight up
     THUMB_DOWN: None,                       # built below (wrist on top)
 }
@@ -180,7 +181,7 @@ class FingersUpTest(unittest.TestCase):
 
 class ClassifyUprightTest(unittest.TestCase):
     def test_each_gesture_upright(self):
-        for gesture in (OPEN_PALM, FIST, VICTORY, POINT, PINCH, THUMB_UP, MIDDLE_FINGER):
+        for gesture in (OPEN_PALM, FIST, VICTORY, POINT, PINCH, THUMB_UP, MIDDLE_FINGER, PINKY):
             with self.subTest(gesture=gesture):
                 self.assertEqual(classify(img(gesture)), gesture)
 
@@ -210,8 +211,10 @@ class ClassifyUprightTest(unittest.TestCase):
         self.assertIsNone(classify(img(THUMB_SIDEWAYS)))
         # Three fingers up.
         self.assertIsNone(classify(img(make_hand("fold", "ext", "ext", "ext"))))
-        # Only the pinky up.
-        self.assertIsNone(classify(img(make_hand("fold", pinky="ext"))))
+        # Pinky and index up ("rock" sign) is not a gesture.
+        self.assertIsNone(classify(img(make_hand("fold", "ext", pinky="ext"))))
+        # Only the pinky up is now its own gesture.
+        self.assertEqual(classify(img(make_hand("fold", pinky="ext"))), PINKY)
 
     def test_middle_finger_with_thumb_out(self):
         self.assertEqual(classify(img(make_hand(130, "curl", "ext"))), MIDDLE_FINGER)
@@ -234,6 +237,9 @@ class ClassifyUprightTest(unittest.TestCase):
             with self.subTest(**kw):
                 self.assertEqual(classify(img(make_hand(160, "ext"), **kw)), PINCH)
 
+    def test_pinky_with_thumb_out(self):
+        self.assertEqual(classify(img(make_hand(130, "curl", "curl", "curl", "ext"))), PINKY)
+
     def test_bad_input_returns_none(self):
         self.assertIsNone(classify(None))
         self.assertIsNone(classify([(0.5, 0.5)] * 3))
@@ -242,7 +248,7 @@ class ClassifyUprightTest(unittest.TestCase):
 class ClassifyRobustnessTest(unittest.TestCase):
     """Rotation, mirroring, scale and non-square frames must not matter."""
 
-    GESTURES = (OPEN_PALM, FIST, VICTORY, POINT, PINCH, MIDDLE_FINGER)
+    GESTURES = (OPEN_PALM, FIST, VICTORY, POINT, PINCH, MIDDLE_FINGER, PINKY)
 
     def test_rotation_and_mirror(self):
         for gesture in self.GESTURES:

@@ -18,7 +18,7 @@ DEFAULT_URL = "https://www.youtube.com/watch?v=9HZxWNoyTJY"
 # Gestures that can be bound to an action, in the order shown in the window.
 # (Pinch is not here: it controls the volume continuously, see "pinch_volume".)
 GESTURE_ORDER = [
-    "OPEN_PALM", "FIST", "THUMB_UP", "THUMB_DOWN", "VICTORY", "POINT", "MIDDLE_FINGER",
+    "OPEN_PALM", "FIST", "THUMB_UP", "THUMB_DOWN", "VICTORY", "POINT", "MIDDLE_FINGER", "PINKY",
 ]
 
 GESTURE_NAMES = {  # for the settings window
@@ -29,6 +29,7 @@ GESTURE_NAMES = {  # for the settings window
     "VICTORY": "Два пальца (V)",
     "POINT": "Указательный палец",
     "MIDDLE_FINGER": "Средний палец",
+    "PINKY": "Мизинец",
 }
 
 GESTURE_SCREEN = {  # ASCII names for the camera window (OpenCV can't draw Cyrillic)
@@ -39,6 +40,7 @@ GESTURE_SCREEN = {  # ASCII names for the camera window (OpenCV can't draw Cyril
     "VICTORY": "V (2 fing)",
     "POINT": "Point",
     "MIDDLE_FINGER": "Middle",
+    "PINKY": "Pinky",
 }
 
 # Action id -> name in the settings window. "none" means the gesture does nothing.
@@ -53,6 +55,7 @@ ACTION_NAMES = {
     "next_slide": "Следующий слайд (→)",
     "prev_slide": "Предыдущий слайд (←)",
     "open_url": "Открыть видео YouTube",
+    "open_spotify": "Открыть Spotify",
 }
 
 ACTION_SCREEN = {  # ASCII names for the camera window
@@ -65,6 +68,7 @@ ACTION_SCREEN = {  # ASCII names for the camera window
     "next_slide": "Next slide",
     "prev_slide": "Prev slide",
     "open_url": "YouTube",
+    "open_spotify": "Spotify",
 }
 
 DEFAULTS = {
@@ -76,6 +80,7 @@ DEFAULTS = {
         "VICTORY": {"action": "next_slide", "url": ""},
         "POINT": {"action": "prev_slide", "url": ""},
         "MIDDLE_FINGER": {"action": "open_url", "url": DEFAULT_URL},
+        "PINKY": {"action": "open_spotify", "url": ""},
     },
     "pinch_volume": True,  # pinch (thumb + index) sets the volume
     "camera": 0,           # camera number: 0, 1, ...

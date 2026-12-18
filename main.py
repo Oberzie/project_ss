@@ -28,7 +28,7 @@ PINCH_ENGAGE_FRAMES = 5      # pinch must be held this many frames before it act
 PINCH_UPDATE_EVERY_S = 0.15  # don't touch the volume more often than this
 PINCH_MIN_CHANGE = 0.03      # ignore changes smaller than 3%
 
-ACTION_COOLDOWNS = {"open_url": 5.0}  # extra pause: don't open a new tab on every gesture
+ACTION_COOLDOWNS = {"open_url": 5.0, "open_spotify": 5.0}  # extra pause for apps and links
 SETTINGS_CHECK_EVERY_S = 1.0          # how often to look for a changed settings.json
 WINDOW_HEIGHT = 680                   # initial window height; width follows the camera
 
@@ -116,6 +116,8 @@ def run_action(name, **kwargs):
     getattr(actions, name)(**kwargs)
     if name == "open_url":
         return "Открываю YouTube"
+    if name == "open_spotify":
+        return "Открываю Spotify"
     return config.ACTION_NAMES.get(name, name)
 
 

@@ -183,6 +183,27 @@ def prev_slide() -> bool:
     return _key_action("prev_slide", VK_LEFT)
 
 
+SPOTIFY_WEB = "https://open.spotify.com"
+
+
+def open_spotify() -> bool:
+    """Open the Spotify app (spotify: link); the web player if the app is missing."""
+    dry = is_dry_run()
+    if not dry:
+        try:
+            os.startfile("spotify:")  # handled by the installed Spotify app
+        except (OSError, AttributeError):
+            try:
+                import webbrowser
+                if not webbrowser.open(SPOTIFY_WEB, new=2):
+                    return False
+            except Exception as exc:
+                log.warning("Opening Spotify failed: %s", exc)
+                return False
+    _record("open_spotify", "would open Spotify", dry)
+    return True
+
+
 def open_url(url: str) -> bool:
     """Open `url` in the default web browser (a new tab if it is already open)."""
     dry = is_dry_run()
@@ -328,6 +349,7 @@ def get_volume() -> float | None:
 # --------------------------------------------------------------------------
 # No-argument actions that a gesture can trigger by name.
 ACTIONS: dict[str, Callable[[], bool]] = {
+    "open_spotify": open_spotify,
     "play_pause": play_pause,
     "next_track": next_track,
     "prev_track": prev_track,
@@ -350,6 +372,7 @@ ACTION_LABELS: dict[str, str] = {
     "prev_slide": "Previous Slide",
     "set_volume": "Set Volume",
     "open_url": "Open Link",
+    "open_spotify": "Spotify",
 }
 
 
